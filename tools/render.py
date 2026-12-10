@@ -61,6 +61,33 @@ def metal(n,theme):
         rgb=a[...,:3]*(1-w)+col*w
     return to_img(rgb,a[...,3])
 def render(theme,n): return metal(n,theme) if (theme in METAL and n=='logo') else accent(n,theme)
+
+def lock_alpha():
+    """Soft mask of the lock (white body plus the mic inside it) in the original logo."""
+    from PIL import ImageDraw, ImageFilter
+    a,hsv=load('logo'); s,v=hsv[...,1],hsv[...,2]
+    white=((s<0.2)&(v>0.75)&(a[...,3]>0.5))
+    m=Image.fromarray((white*255).astype('uint8')).copy(); ImageDraw.floodfill(m,(0,0),128)
+    lock=(np.asarray(m)!=128)
+    return np.asarray(Image.fromarray((lock*255).astype('uint8')).filter(ImageFilter.GaussianBlur(0.8))).astype(float)/255
+
+def flat_colors(theme):
+    """Solid background, lock and mic colours for the flat (no gradient) logo."""
+    g=np.asarray(render(theme,'logo').convert('RGBA')).astype(float)/255
+    a,hsv=load('logo'); s=hsv[...,1]; la=lock_alpha()
+    bgm=(la<0.05)&(a[...,3]>0.9); micm=(la>0.95)&(s>0.3)
+    if theme in METAL:
+        lt,md,dk,bg=[hx(c) for c in METAL[theme]]
+        return bg, md, bg
+    return np.median(g[...,:3][bgm],axis=0), np.array([1.0,1.0,1.0]), np.median(g[...,:3][micm],axis=0)
+
+def flat_logo(theme):
+    a,hsv=load('logo'); s=hsv[...,1]; la=lock_alpha()[...,None]
+    cb,cw,cm=flat_colors(theme)
+    wh=(1-np.clip(s/0.45,0,1))[...,None]          # white lock vs coloured mic, anti-aliased
+    glyph=cw*wh+cm*(1-wh)
+    rgb=cb*(1-la)+glyph*la
+    return to_img(rgb,a[...,3])
 if __name__=='__main__':
     SIZES={'logo':384,'onboarding_voice':720,'onboarding_clap':720,'onboarding_private':720,'paywall_hero':720}
     for t in THEMES:
@@ -68,3 +95,5 @@ if __name__=='__main__':
         for n in NAMES:
             im=render(t,n); im.thumbnail((SIZES[n],SIZES[n]),Image.LANCZOS)
             im.save(f'{OUT}/art/{t}/{n}.webp','WEBP',quality=82,method=6)
+        im=flat_logo(t); im.thumbnail((384,384),Image.LANCZOS)
+        im.save(f'{OUT}/art/{t}/logo_flat.webp','WEBP',quality=82,method=6)
