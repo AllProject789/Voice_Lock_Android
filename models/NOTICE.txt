@@ -1,0 +1,2 @@
+yamnet.tflite: Google YAMNet audio classifier, from the MediaPipe models.
+Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
